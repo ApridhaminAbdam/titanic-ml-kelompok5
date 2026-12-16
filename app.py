@@ -61,12 +61,16 @@ st.markdown(
     }
     .info-card {
         background-color: #FFFFFF;
+        color: #0F172A;
         border: 1px solid #E2E8F0;
         border-left: 5px solid #1E3A8A;
         padding: 18px 20px;
         border-radius: 10px;
         margin-bottom: 14px;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .info-card h3, .info-card b, .info-card li {
+        color: #0F172A;
     }
     .pred-safe {
         background: linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%);
