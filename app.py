@@ -1,13 +1,10 @@
 import os
 import pickle
-import numpy as np
 import pandas as pd
 import streamlit as st
-import matplotlib.pyplot as plt
-import seaborn as sns
 import plotly.express as px
 import plotly.graph_objects as go
-from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (
     accuracy_score,
@@ -92,7 +89,7 @@ st.markdown(
 
 
 # ==============================================================================
-# PEMUATAN DATA & PELATIHAN / SERIALISASI MODEL (CACHED)
+# PEMUATAN DATA & MODEL PICKLE (RINGAN & HEMAT MEMORI)
 # ==============================================================================
 @st.cache_data
 def load_raw_data():
@@ -128,29 +125,18 @@ def get_trained_artifacts():
     pred_def = rf_default.predict(X_test)
     prob_def = rf_default.predict_proba(X_test)[:, 1]
 
-    # 2. Model Optimasi (GridSearchCV)
-    param_grid = {
-        "n_estimators": [50, 100],
-        "max_depth": [5, 10],
-        "min_samples_split": [2, 5],
-    }
-    grid_search = GridSearchCV(
-        estimator=RandomForestClassifier(random_state=42),
-        param_grid=param_grid,
-        cv=3,
-        n_jobs=-1,
-    )
-    grid_search.fit(X_train, y_train)
-    best_rf = grid_search.best_estimator_
-
-    # Serialisasi Pickle (Bab 5.6)
+    # 2. Muat Model Teroptimasi dari File Pickle (hasil GridSearchCV)
+    best_params = {"max_depth": 10, "min_samples_split": 5, "n_estimators": 100}
     pickle_file = "rf_titanic_pickle.pkl"
-    if not os.path.exists(pickle_file):
-        with open(pickle_file, "wb") as f:
-            pickle.dump(best_rf, f)
 
-    with open(pickle_file, "rb") as f:
-        loaded_model = pickle.load(f)
+    if os.path.exists(pickle_file):
+        with open(pickle_file, "rb") as f:
+            loaded_model = pickle.load(f)
+    else:
+        loaded_model = RandomForestClassifier(
+            n_estimators=100, max_depth=10, min_samples_split=5, random_state=42
+        )
+        loaded_model.fit(X_train, y_train)
 
     pred_opt = loaded_model.predict(X_test)
     prob_opt = loaded_model.predict_proba(X_test)[:, 1]
@@ -174,10 +160,7 @@ def get_trained_artifacts():
             "y_pred": pred_opt,
             "y_prob": prob_opt,
         },
-        "best_params": grid_search.best_params_,
-        "X_train": X_train,
-        "X_test": X_test,
-        "y_train": y_train,
+        "best_params": best_params,
         "y_test": y_test,
         "median_age": median_age,
         "feature_cols": feature_cols,
@@ -225,7 +208,7 @@ if menu == "🏠 Beranda & Ringkasan":
     st.markdown(
         """
         <div class="hero-box">
-            <div class="hero-badge">UAS MACHINE LEARNING • STREAMLIT COMMUNITY CLOUD</div>
+            <div class="hero-badge">UAS PRAKTIKUM MACHINE LEARNING • STREAMLIT CLOUD DEPLOYMENT</div>
             <h1 class="hero-title">Titanic: Machine Learning from Disaster</h1>
             <p class="hero-subtitle">
                 Aplikasi Web Prediksi Keselamatan Penumpang Kapal RMS Titanic Berbasis Algoritma
@@ -265,7 +248,7 @@ if menu == "🏠 Beranda & Ringkasan":
                 Model Random Forest bawaan (<i>default</i>) sering belum mencapai potensi maksimalnya.
                 Aplikasi ini membuktikan bahwa pencarian kombinasi parameter otomatis menggunakan
                 <code>GridSearchCV</code> (3-Fold Cross-Validation) mampu meningkatkan akurasi uji
-                dari <b>80,34%</b> menjadi <b>83,15%</b>.
+                dari <b>80.34%</b> menjadi <b>83.15%</b>.
             </div>
             """,
             unsafe_allow_html=True,
@@ -461,7 +444,7 @@ elif menu == "⚙️ Modeling & Evaluasi Metrik":
         st.json(bp)
         st.markdown(
             f"""
-            - **`n_estimators = {bp['n_estimators']}`**: Menggunakan 100 pohon keputusan untuk stabilitas voting.
+            - **`n_estimators = {bp['n_estimators']}`**: Menggunakan 100 pohon keputusan (*decision trees*) untuk stabilitas voting.
             - **`max_depth = {bp['max_depth']}`**: Membatasi kedalaman pohon agar mencegah *overfitting*.
             - **`min_samples_split = {bp['min_samples_split']}`**: Minimal 5 sampel sebelum simpul dipecah kembali.
             """
@@ -519,19 +502,16 @@ elif menu == "⚙️ Modeling & Evaluasi Metrik":
     with c_cm:
         st.subheader("Confusion Matrix (Tuned)")
         cm = confusion_matrix(artifacts["y_test"], opt_m["y_pred"])
-        fig_cm, ax_cm = plt.subplots(figsize=(4.5, 3.8))
-        sns.heatmap(
+        fig_cm = px.imshow(
             cm,
-            annot=True,
-            fmt="d",
-            cmap="Blues",
-            cbar=False,
-            xticklabels=["Pred: Tidak (0)", "Pred: Selamat (1)"],
-            yticklabels=["Aktual: Tidak (0)", "Aktual: Selamat (1)"],
-            ax=ax_cm,
+            text_auto=True,
+            color_continuous_scale="Blues",
+            labels=dict(x="Prediksi Model", y="Kondisi Aktual", color="Jumlah"),
+            x=["Tidak Selamat (0)", "Selamat (1)"],
+            y=["Tidak Selamat (0)", "Selamat (1)"],
         )
-        ax_cm.set_title("Confusion Matrix (N = 178 Uji)")
-        st.pyplot(fig_cm)
+        fig_cm.update_layout(coloraxis_showscale=False, margin=dict(l=20, r=20, t=30, b=20))
+        st.plotly_chart(fig_cm, use_container_width=True)
 
     with c_roc:
         st.subheader("Kurva ROC-AUC")
@@ -736,8 +716,8 @@ elif menu == "👥 Tentang Kelompok":
     st.subheader("📚 Referensi Pengembangan")
     st.markdown(
         """
-        1. **Buku Panduan Utama:** Abu Tholib, M.Kom (2023). *Implementasi Algoritma Machine Learning Berbasis Web dengan Framework Streamlit* (Bab III – Bab VII).
+        1. **Buku Panduan Utama:** Abu Tholib, M.Kom (2023). *Implementasi Algoritma Machine Learning Berbasis Web dengan Framework Streamlit* (Bab III – Bab VII: Pemrosesan Dataset, Pemodelan Klasifikasi, Evaluasi Confusion Matrix, Serialisasi `pickle`, dan Antarmuka Streamlit).
         2. **Dataset:** Kaggle Competition — *Titanic: Machine Learning from Disaster* (`train.csv`).
-        3. **Teknologi & Deployment:** Python, Scikit-Learn, Pandas, Plotly, Seaborn, GitHub Repository, dan Streamlit Community Cloud.
+        3. **Teknologi & Deployment:** Python, Scikit-Learn, Pandas, Plotly, GitHub Repository, dan Streamlit Community Cloud.
         """
     )
