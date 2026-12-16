@@ -125,18 +125,26 @@ def get_trained_artifacts():
     pred_def = rf_default.predict(X_test)
     prob_def = rf_default.predict_proba(X_test)[:, 1]
 
-    # 2. Muat Model Teroptimasi dari File Pickle (hasil GridSearchCV)
+    # 2. Muat Model Teroptimasi dari File Pickle (dengan fallback otomatis beda versi)
     best_params = {"max_depth": 10, "min_samples_split": 5, "n_estimators": 100}
     pickle_file = "rf_titanic_pickle.pkl"
+    loaded_model = None
 
     if os.path.exists(pickle_file):
-        with open(pickle_file, "rb") as f:
-            loaded_model = pickle.load(f)
-    else:
+        try:
+            with open(pickle_file, "rb") as f:
+                loaded_model = pickle.load(f)
+        except Exception:
+            loaded_model = None
+
+    if loaded_model is None:
         loaded_model = RandomForestClassifier(
             n_estimators=100, max_depth=10, min_samples_split=5, random_state=42
         )
         loaded_model.fit(X_train, y_train)
+        with open(pickle_file, "wb") as f:
+            pickle.dump(loaded_model, f)
+
 
     pred_opt = loaded_model.predict(X_test)
     prob_opt = loaded_model.predict_proba(X_test)[:, 1]
